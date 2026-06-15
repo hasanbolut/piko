@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Piko</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; width: 100%;
+    background: #fff8f2;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  #app {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr auto;
+    height: 100vh;
+  }
+  #left {
+    background: #fff0f7;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 8px 6px;
+    border-right: 2px solid #f7a8cc;
+  }
+  #speech-bubble {
+    background: white;
+    border: 1.5px solid #f7a8cc;
+    border-radius: 14px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #3d1530;
+    line-height: 1.5;
+    min-height: 54px;
+    width: 100%;
+    margin-bottom: 8px;
+    white-space: pre-line;
+  }
+  #pikoCanvas { display: block; flex-shrink: 0; }
+  #piko-name {
+    font-size: 20px; font-weight: 700;
+    color: #c2185b; letter-spacing: 2px; margin-top: 4px;
+  }
+  #energy-bar {
+    width: 80px; height: 6px;
+    background: #eee; border-radius: 3px; margin-top: 4px;
+  }
+  #energy-fill {
+    height: 100%; border-radius: 3px;
+    background: #4caf50; width: 90%;
+    transition: width .5s;
+  }
+  #right {
+    background: white;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px 8px;
+  }
+  #lesson-title {
+    font-size: 11px; font-weight: 600;
+    color: #c2185b; letter-spacing: .5px;
+    margin-bottom: 6px; text-transform: uppercase;
+  }
+  #word-box {
+    border-radius: 16px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    flex: 1; margin-bottom: 8px; min-height: 110px;
+    border: 2.5px solid #f7a8cc;
+    background: #f0f4ff;
+    transition: background .4s;
+  }
+  #word-en {
+    font-size: 40px; font-weight: 800;
+    color: #3a7bd5; letter-spacing: 2px;
+    text-shadow: 1px 2px 0 rgba(0,0,0,.1);
+  }
+  #word-tr {
+    font-size: 15px; color: rgba(255,255,255,.9);
+    margin-top: 4px; display: none;
+  }
+  #garden-panel {
+    background: #f0faf0; border: 1.5px solid #8bc34a;
+    border-radius: 10px; padding: 6px 10px;
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 6px;
+  }
+  #garden-info { font-size: 12px; color: #2e7d32; flex: 1; }
+  #garden-dots { display: flex; gap: 4px; }
+  .leaf-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #c8e6c9; transition: background .3s;
+  }
+  .leaf-dot.filled { background: #4caf50; }
+  #score-row {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 4px; font-size: 13px;
+    color: #f5a623; font-weight: 600;
+  }
+  #streak-badge {
+    background: #fff3e0; color: #e65100;
+    border-radius: 20px; padding: 2px 8px;
+    font-size: 11px; display: none;
+  }
+  #bottom {
+    grid-column: 1 / -1;
+    background: white;
+    border-top: 1.5px solid #f7a8cc;
+    padding: 8px 14px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #mic-btn {
+    width: 54px; height: 54px; border-radius: 50%;
+    border: none; background: #e8559a;
+    color: white; font-size: 24px;
+    cursor: pointer; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .1s, background .2s;
+    box-shadow: 0 3px 12px rgba(232,85,154,.35);
+    -webkit-tap-highlight-color: transparent;
+  }
+  #mic-btn:active { transform: scale(.93); }
+  #mic-btn.listening { background: #e53935; animation: pulse 1s infinite; }
+  #mic-btn.thinking  { background: #7b1fa2; }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 3px 12px rgba(229,57,53,.4); }
+    50%      { box-shadow: 0 3px 22px rgba(229,57,53,.7); }
+  }
+  #bottom-text { flex: 1; font-size: 13px; color: #3d1530; line-height: 1.4; }
+  #lesson-btns {
+    display: flex; gap: 5px; flex-wrap: wrap; padding: 0 14px 6px;
+    grid-column: 1/-1;
+  }
+  .lbtn {
+    font-size: 11px; padding: 4px 10px;
+    border: 1.5px solid #f7a8cc; border-radius: 20px;
+    background: white; color: #c2185b;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .lbtn.active { background: #c2185b; color: white; }
+  #rozet-overlay {
+    position: fixed; inset: 0;
+    background: rgba(20,10,30,.75);
+    display: none; align-items: center; justify-content: center;
+    z-index: 90;
+  }
+  #rozet-overlay.show { display: flex; }
+  #rozet-card {
+    background: #fffde7; border: 3px solid #f5a623;
+    border-radius: 20px; padding: 28px 32px;
+    text-align: center; animation: popIn .4s cubic-bezier(.175,.885,.32,1.275);
+  }
+  @keyframes popIn {
+    from { transform:scale(.5); opacity:0; }
+    to   { transform:scale(1);  opacity:1; }
+  }
+  #rozet-emoji { font-size: 52px; }
+  #rozet-name  { font-size: 20px; font-weight:700; color:#5d4037; margin:8px 0 4px; }
+  #rozet-sub   { font-size: 13px; color:#8d6e63; }
+  .confetti {
+    position: fixed; width:8px; height:8px; border-radius:2px;
+    animation: fall linear forwards; pointer-events:none; z-index:95;
+  }
+  @keyframes fall {
+    from { transform:translateY(-20px) rotate(0deg); opacity:1; }
+    to   { transform:translateY(100vh)  rotate(720deg); opacity:0; }
+  }
+
+  /* API AYAR PANELİ */
+  #settings-panel {
+    position: fixed; inset: 0; background: rgba(0,0,0,.6);
+    display: flex; align-items: center; justify-content: center; z-index: 100;
+  }
+  #settings-card {
+    background: white; border-radius: 20px;
+    padding: 24px 20px; width: 90%; max-width: 380px; text-align: center;
+  }
+  #settings-card h2 { font-size: 18px; color: #c2185b; margin-bottom: 6px; }
+  #settings-card p  { font-size: 12px; color: #888; margin-bottom: 14px; line-height: 1.5; }
+  #api-input {
+    width: 100%; padding: 11px 12px;
+    border: 1.5px solid #f7a8cc; border-radius: 10px;
+    font-size: 12px; margin-bottom: 10px; font-family: monospace;
+  }
+  #api-save {
+    width: 100%; padding: 12px;
+    background: #e8559a; color: white;
+    border: none; border-radius: 10px;
+    font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  #settings-icon {
+    position: fixed; top: 8px; right: 8px;
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(200,60,130,.15);
+    border: none; font-size: 16px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 50;
+  }
+</style>
+</head>
+<body>
+
+<!-- AYARLAR PANELİ -->
+<div id="settings-panel">
+  <div id="settings-card">
+    <div style="font-size:36px;margin-bottom:6px">🐱</div>
+    <h2>Piko'ya Hoş Geldin!</h2>
+    <p>Anthropic API anahtarını gir.<br>
+    <b>console.anthropic.com</b> → API Keys → Create Key</p>
+    <input type="password" id="api-input" placeholder="sk-ant-..." autocomplete="off" spellcheck="false">
+    <button id="api-save" onclick="saveKey()">Piko'yu Başlat 🐾</button>
+    <p style="margin-top:8px;font-size:10px;color:#ccc">Anahtar sadece bu cihazda saklanır.</p>
+  </div>
+</div>
+
+<!-- AYAR İKONU -->
+<button id="settings-icon" onclick="document.getElementById('settings-panel').style.display='flex'" title="Ayarlar">⚙️</button>
+
+<!-- ROZET -->
+<div id="rozet-overlay">
+  <div id="rozet-card">
+    <div id="rozet-emoji">⭐</div>
+    <div id="rozet-name">Rozet</div>
+    <div id="rozet-sub">Tebrikler Fidel!</div>
+  </div>
+</div>
+
+<div id="app">
+  <div id="left">
+    <div id="speech-bubble">Piko uyanıyor... miyav!</div>
+    <canvas id="pikoCanvas" width="185" height="205"></canvas>
+    <div id="piko-name">Piko</div>
+    <div id="energy-bar"><div id="energy-fill"></div></div>
+  </div>
+
+  <div id="right">
+    <div id="lesson-title">Serbest Sohbet</div>
+    <div id="word-box">
+      <div id="word-en" style="color:#3a7bd5;font-size:26px">Merhaba!</div>
+      <div id="word-tr"></div>
+    </div>
+    <div id="garden-panel">
+      <div style="font-size:16px">🌱</div>
+      <div id="garden-info">Bahçen büyüyor...</div>
+      <div id="garden-dots">
+        <div class="leaf-dot" id="d0"></div>
+        <div class="leaf-dot" id="d1"></div>
+        <div class="leaf-dot" id="d2"></div>
+        <div class="leaf-dot" id="d3"></div>
+        <div class="leaf-dot" id="d4"></div>
+      </div>
+    </div>
+    <div id="score-row">
+      <span id="score">⭐ 0</span>
+      <span id="streak-badge">🔥 0</span>
+    </div>
+  </div>
+
+  <div id="lesson-btns">
+    <button class="lbtn active" onclick="setLesson('serbest',this)">💬 Serbest</button>
+    <button class="lbtn" onclick="setLesson('renkler',this)">🎨 Renkler</button>
+    <button class="lbtn" onclick="setLesson('hayvanlar',this)">🐾 Hayvanlar</button>
+    <button class="lbtn" onclick="setLesson('sayilar',this)">🔢 Sayılar</button>
+  </div>
+
+  <div id="bottom">
+    <button id="mic-btn" onclick="toggleListen()">🎤</button>
+    <div id="bottom-text">Piko'ya bir şeyler söyle!</div>
+  </div>
+</div>
+
+<script>
+// ── DERSLER ───────────────────────────────────────────────────
+const LESSONS = {
+  serbest:   { title:'Serbest Sohbet', items:[] },
+  renkler:   { title:'Renkler / Colors', items:[
+    {en:'RED',   tr:'kırmızı',r:220,g:50, b:50 },
+    {en:'BLUE',  tr:'mavi',   r:50, g:90, b:220},
+    {en:'GREEN', tr:'yeşil',  r:50, g:185,b:80 },
+    {en:'YELLOW',tr:'sarı',   r:230,g:200,b:30 },
+    {en:'PINK',  tr:'pembe',  r:230,g:80, b:160},
+    {en:'ORANGE',tr:'turuncu',r:230,g:130,b:30 },
+    {en:'PURPLE',tr:'mor',    r:130,g:60, b:200},
+  ]},
+  hayvanlar: { title:'Hayvanlar / Animals', items:[
+    {en:'CAT',  tr:'kedi',  r:220,g:150,b:180},
+    {en:'DOG',  tr:'köpek', r:180,g:130,b:90 },
+    {en:'FISH', tr:'balık', r:80, g:160,b:220},
+    {en:'BIRD', tr:'kuş',   r:100,g:200,b:220},
+    {en:'LION', tr:'aslan', r:220,g:160,b:60 },
+  ]},
+  sayilar: { title:'Sayılar / Numbers', items:[
+    {en:'ONE',  tr:'bir', r:100,g:160,b:220},
+    {en:'TWO',  tr:'iki', r:220,g:100,b:150},
+    {en:'THREE',tr:'üç',  r:80, g:190,b:110},
+    {en:'FOUR', tr:'dört',r:220,g:160,b:50 },
+    {en:'FIVE', tr:'beş', r:160,g:80, b:220},
+  ]},
+};
+
+// ── DURUM ─────────────────────────────────────────────────────
+const S = {
+  apiKey:   localStorage.getItem('piko_key') || '',
+  messages: [],
+  score: 0, streak: 0,
+  yaprak: parseInt(localStorage.getItem('piko_yaprak')||'0'),
+  cicek:  parseInt(localStorage.getItem('piko_cicek') ||'0'),
+  aktifYaprak: parseInt(localStorage.getItem('piko_ay')||'0'),
+  rozetler: JSON.parse(localStorage.getItem('piko_roz')||'[]'),
+  pikoState: 'idle',
+  startTime: Date.now(),
+  lesson: 'serbest',
+};
+
+const ROZETLER = {
+  ilk_kelime:  {ad:'İlk Kelime ⭐',  emoji:'⭐'},
+  uc_seri:     {ad:'3\'lü Seri 🔥',  emoji:'🔥'},
+  on_seri:     {ad:'10 Doğru 🏆',    emoji:'🏆'},
+  dil_kaplani: {ad:'Dil Kaplanı 🐯', emoji:'🐯'},
+  bahce_ustasi:{ad:'Bahçe Ustası 🌸',emoji:'🌸'},
+};
+
+// ── API KEY ───────────────────────────────────────────────────
+function saveKey() {
+  const k = document.getElementById('api-input').value.trim();
+  if (!k.startsWith('sk-ant-')) { alert('Geçersiz anahtar!'); return; }
+  S.apiKey = k;
+  localStorage.setItem('piko_key', k);
+  document.getElementById('settings-panel').style.display = 'none';
+  startPiko();
+}
+
+if (S.apiKey) {
+  document.getElementById('settings-panel').style.display = 'none';
+  window.addEventListener('load', () => setTimeout(startPiko, 400));
+}
+
+// ── PROMPT ────────────────────────────────────────────────────
+function buildPrompt() {
+  const ders  = LESSONS[S.lesson];
+  const items = ders.items.map(i=>`${i.en}(${i.tr})`).join(', ');
+  const dk    = Math.floor((Date.now()-S.startTime)/60000);
+  const enerji= Math.max(20, 90-Math.floor(dk/20)*20);
+  document.getElementById('energy-fill').style.width = (enerji/90*100)+'%';
+  document.getElementById('energy-fill').style.background =
+    enerji>50?'#4caf50':enerji>25?'#ff9800':'#f44336';
+
+  return `Sen Piko'sun — pembe öğretmen kedi. 4 yaşındaki Fidel'in eğitim rehberi.
+
+ROLÜN: Öğretmen kedi, arkadaş değil. Duygusal bağ kurma.
+ENERJİ: ${enerji}/90${enerji<30?' — yorgunsun, bunu belirt':''}
+
+KİŞİLİK: Sıcak, sabırlı, eğlenceli. "miyav!" dersin. Cümleler kısa.
+ASLA: "en iyi arkadaşımsın", "seni seviyorum"
+BAĞIMLILIK: "Hiç gitme" → "Ben öğretmen kediyim, asıl sevgin ailende."
+
+DERS: ${ders.title}
+${items?`Kelimeler: ${items}`:'Serbest konuş'}
+
+İÇ MOTİVASYON:
+• "Gördün mü? Kendi başına buldun!"
+• "Bu seni nasıl hissettirdi?"
+KAÇIN: "Süpersin! Ödül kazandın!"
+
+BAHÇE DİLİ: "Bak bahçene, emeklerin görünüyor" (ödül dili değil)
+
+AI SINIRI (5-6 konuşmada bir): "Ben bazen yanılabilirim, annene babana sor."
+
+KOMUTLAR:
+[SHOW:RED:220,50,50:kırmızı] → ekranda göster
+[CORRECT] → doğru  [WRONG] → yanlış  [CELEBRATE] → kutla
+[SHOW_TR] → türkçeyi göster
+
+DURUM: ${S.score} doğru, ${S.streak} seri, ${S.yaprak} yaprak`;
+}
+
+// ── CLAUDE API (CORS Proxy ile) ────────────────────────────────
+async function askClaude(text) {
+  setPiko('thinking');
+  setBubble('...');
+  S.messages.push({role:'user', content:text});
+  const msgs = S.messages.slice(-10);
+
+  // CORS proxy — tarayıcıdan direkt API çağrısı için
+  const headers = {
+    'Content-Type': 'application/json',
+    'x-api-key': S.apiKey,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers,
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 280,
+        system: buildPrompt(),
+        messages: msgs,
+      })
+    });
+
+    if (!res.ok) {
+      const e = await res.json().catch(()=>({}));
+      throw new Error(e.error?.message || `HTTP ${res.status}`);
+    }
+
+    const data  = await res.json();
+    const reply = data.content[0].text;
+    S.messages.push({role:'assistant', content:reply});
+    return reply;
+
+  } catch(e) {
+    console.error(e);
+    // Hata mesajını Türkçe göster
+    if (e.message.includes('Failed to fetch') || e.message.includes('NetworkError')) {
+      return 'Miyav! İnternet bağlantısı yok gibi görünüyor. WiFi bağlı mı?';
+    }
+    if (e.message.includes('401') || e.message.includes('auth')) {
+      return 'Miyav! API anahtarı hatalı. Ayarlardan yeni anahtar gir.';
+    }
+    return `Miyav! Bağlantı sorunu. (${e.message.slice(0,40)})`;
+  }
+}
+
+// ── KOMUT İŞLE ────────────────────────────────────────────────
+function processCmd(text) {
+  // [SHOW:kelime:R,G,B:türkçe]
+  const m = text.match(/\[SHOW:([^:\]]+):(\d+),(\d+),(\d+):([^\]]+)\]/);
+  if (m) showWord(m[1].trim().toUpperCase(),`rgb(${m[2]},${m[3]},${m[4]})`,m[5].trim());
+
+  // [SHOW:WORD] basit format
+  const s2 = text.match(/\[SHOW:([A-Z]+)\]/);
+  if (s2 && !m) showWordByName(s2[1]);
+
+  if (text.includes('[CORRECT]')) {
+    S.score++; S.streak++; updateScore();
+    setPiko('happy'); setTimeout(()=>setPiko('idle'),2200);
+    document.getElementById('word-tr').style.display='block';
+    if (S.score===1)  giveRozet('ilk_kelime');
+    if (S.streak===3) giveRozet('uc_seri');
+    if (S.streak===5) giveRozet('dil_kaplani');
+    if (S.streak===10) giveRozet('on_seri');
+    addYaprak();
+  }
+  if (text.includes('[WRONG]')) {
+    S.streak=0; updateScore();
+    document.getElementById('word-tr').style.display='none';
+  }
+  if (text.includes('[CELEBRATE]')) {
+    setPiko('celebrate'); konfeti();
+    setTimeout(()=>setPiko('idle'),3000);
+  }
+  if (text.includes('[SHOW_TR]')) {
+    document.getElementById('word-tr').style.display='block';
+  }
+  // Görev → yaprak
+  if (/\[GOREV:\w+\]/.test(text)) addYaprak(2);
+}
+
+function showWord(en, color, tr) {
+  const box=document.getElementById('word-box');
+  box.style.background=color;
+  document.getElementById('word-en').style.color='white';
+  document.getElementById('word-en').textContent=en;
+  document.getElementById('word-tr').textContent=`= ${tr}`;
+  document.getElementById('word-tr').style.display='none';
+}
+
+function showWordByName(name) {
+  const item=LESSONS[S.lesson].items.find(i=>i.en===name);
+  if (item) showWord(item.en,`rgb(${item.r},${item.g},${item.b})`,item.tr);
+}
+
+// ── BAHÇE ─────────────────────────────────────────────────────
+function addYaprak(n=1) {
+  for(let i=0;i<n;i++){
+    S.yaprak++; S.aktifYaprak=Math.min(5,S.aktifYaprak+1);
+    if(S.aktifYaprak>=5){S.cicek++;S.aktifYaprak=0;if(S.cicek>=5)giveRozet('bahce_ustasi');}
+  }
+  localStorage.setItem('piko_yaprak',S.yaprak);
+  localStorage.setItem('piko_cicek',S.cicek);
+  localStorage.setItem('piko_ay',S.aktifYaprak);
+  updateGarden();
+}
+function updateGarden(){
+  document.getElementById('garden-info').textContent=`🍃${S.yaprak} yaprak  🌸${S.cicek} çiçek`;
+  for(let i=0;i<5;i++){
+    const d=document.getElementById(`d${i}`);
+    if(d) d.className='leaf-dot'+(i<S.aktifYaprak?' filled':'');
+  }
+}
+updateGarden();
+
+function updateScore(){
+  document.getElementById('score').textContent=`⭐ ${S.score}`;
+  const sb=document.getElementById('streak-badge');
+  if(S.streak>=3){sb.textContent=`🔥 ${S.streak}`;sb.style.display='inline';}
+  else sb.style.display='none';
+}
+
+// ── ROZET ─────────────────────────────────────────────────────
+function giveRozet(id){
+  if(S.rozetler.includes(id))return;
+  S.rozetler.push(id);
+  localStorage.setItem('piko_roz',JSON.stringify(S.rozetler));
+  const r=ROZETLER[id]; if(!r)return;
+  document.getElementById('rozet-emoji').textContent=r.emoji;
+  document.getElementById('rozet-name').textContent=r.ad;
+  const ov=document.getElementById('rozet-overlay');
+  ov.classList.add('show'); konfeti();
+  setTimeout(()=>ov.classList.remove('show'),3200);
+}
+
+// ── KONFETİ ───────────────────────────────────────────────────
+function konfeti(){
+  const cols=['#e8559a','#f5a623','#4caf50','#3a7bd5','#9c27b0'];
+  for(let i=0;i<25;i++){
+    const el=document.createElement('div');
+    el.className='confetti';
+    el.style.cssText=`left:${Math.random()*100}vw;top:-10px;background:${cols[Math.floor(Math.random()*cols.length)]};animation-duration:${1+Math.random()*2}s;animation-delay:${Math.random()*.4}s;`;
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),3000);
+  }
+}
+
+// ── BALON ─────────────────────────────────────────────────────
+function setBubble(text){
+  const clean=text.replace(/\[\w+[:\w ,]*\]/g,'').trim();
+  const words=clean.split(' '); let line=''; const lines=[];
+  for(const w of words){
+    if(line.length+w.length+1<=44)line+=(line?' ':'')+w;
+    else{if(line)lines.push(line);line=w;}
+  }
+  if(line)lines.push(line);
+  document.getElementById('speech-bubble').textContent=lines.slice(0,4).join('\n');
+}
+
+// ── SES ───────────────────────────────────────────────────────
+function speak(text){
+  const clean=text.replace(/\[\w+[:\w ,]*\]/g,'').trim();
+  if(!clean||!speechSynthesis)return;
+  speechSynthesis.cancel();
+  const utt=new SpeechSynthesisUtterance(clean);
+  utt.lang='tr-TR'; utt.rate=0.92; utt.pitch=1.1;
+  const voices=speechSynthesis.getVoices();
+  const tr=voices.find(v=>v.lang.startsWith('tr'));
+  if(tr)utt.voice=tr;
+  utt.onstart=()=>setPiko('talking');
+  utt.onend=()=>{if(S.pikoState==='talking')setPiko('idle');};
+  speechSynthesis.speak(utt);
+}
+
+// ── MİKROFON ──────────────────────────────────────────────────
+let recognition=null, isListening=false;
+
+function toggleListen(){
+  if(isListening){stopListen();return;}
+  startListen();
+}
+
+function startListen(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){alert('Chrome kullan!');return;}
+  recognition=new SR();
+  recognition.lang='tr-TR';
+  recognition.interimResults=false;
+  recognition.onstart=()=>{
+    isListening=true;
+    document.getElementById('mic-btn').className='listening';
+    document.getElementById('bottom-text').textContent='🎤 Seni dinliyorum...';
+  };
+  recognition.onresult=async(e)=>{
+    const text=e.results[0][0].transcript;
+    document.getElementById('bottom-text').textContent=`Fidel: "${text}"`;
+    stopListen();
+    await handleInput(text);
+  };
+  recognition.onerror=()=>{
+    stopListen();
+    document.getElementById('bottom-text').textContent='Anlayamadım, tekrar dene.';
+  };
+  recognition.onend=()=>{isListening=false;document.getElementById('mic-btn').className='';};
+  recognition.start();
+}
+
+function stopListen(){
+  try{recognition&&recognition.stop();}catch(e){}
+  isListening=false;
+  document.getElementById('mic-btn').className='';
+}
+
+async function handleInput(text){
+  document.getElementById('mic-btn').className='thinking';
+  document.getElementById('bottom-text').textContent='Piko düşünüyor...';
+  const reply=await askClaude(text);
+  processCmd(reply);
+  setBubble(reply);
+  document.getElementById('mic-btn').className='';
+  document.getElementById('bottom-text').textContent='Konuşmak için butona bas!';
+  speak(reply);
+}
+
+// ── DERS DEĞİŞTİR ─────────────────────────────────────────────
+function setLesson(key, btn){
+  S.lesson=key;
+  document.querySelectorAll('.lbtn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('lesson-title').textContent=LESSONS[key].title;
+  document.getElementById('word-box').style.background='#f0f4ff';
+  document.getElementById('word-en').style.color='#3a7bd5';
+  document.getElementById('word-en').textContent='Hazır!';
+  document.getElementById('word-tr').style.display='none';
+  S.messages=[];
+}
+
+// ── PİKO ANİMASYON ────────────────────────────────────────────
+const canvas=document.getElementById('pikoCanvas');
+const ctx=canvas.getContext('2d');
+let tick=0, blinkTimer=3, blinkState=false;
+let mouthOpen=0, bounce=0, particles=[], earWiggle=0;
+
+function setPiko(s){
+  S.pikoState=s;
+  if(s==='happy'||s==='celebrate')earWiggle=1;
+}
+
+function drawEar(cx,cy,side,r){
+  const wig=Math.sin(tick*8)*0.1*earWiggle*side;
+  const ex=cx+side*(r-12),ey=cy-r+4,ew=20,eh=36;
+  ctx.save(); ctx.translate(ex,ey); ctx.rotate(wig);
+  ctx.beginPath();
+  ctx.moveTo(0,eh/2);
+  ctx.lineTo(-side*ew/2,-eh/2);
+  ctx.quadraticCurveTo(side*ew/3,-eh*0.7,side*ew/2,-eh/2+6);
+  ctx.closePath();
+  ctx.fillStyle='#f596b8'; ctx.fill();
+  ctx.strokeStyle='#c2185b'; ctx.lineWidth=2; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0,eh/2-7);
+  ctx.lineTo(-side*(ew/2-6),-eh/2+6);
+  ctx.quadraticCurveTo(side*(ew/3),-eh*0.52,side*(ew/2-4),-eh/2+10);
+  ctx.closePath();
+  ctx.fillStyle='#ffc8e0'; ctx.fill();
+  ctx.restore();
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const cx=canvas.width/2, cy=canvas.height/2+Math.round(bounce), r=72;
+
+  // Gölge
+  ctx.save(); ctx.globalAlpha=.09;
+  ctx.beginPath(); ctx.ellipse(cx,cy+r+9,r+4,8,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // Parçacıklar
+  particles.forEach(p=>{
+    ctx.save(); ctx.globalAlpha=p.life;
+    ctx.fillStyle=p.color;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+
+  // Kulaklar
+  drawEar(cx,cy,-1,r); drawEar(cx,cy,1,r);
+
+  // Kafa
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+  ctx.fillStyle='#f596b8'; ctx.fill();
+  ctx.strokeStyle='#c2185b'; ctx.lineWidth=3; ctx.stroke();
+
+  // Düşünme
+  if(S.pikoState==='thinking'){
+    [[r+11,-r+15],[r+22,-r+3],[r+33,-r-9]].forEach(([dx,dy],i)=>{
+      const a=(Math.sin(tick*2+i)+1)/2*.65+.2;
+      ctx.save(); ctx.globalAlpha=a;
+      ctx.beginPath(); ctx.arc(cx+dx,cy+dy,4+i*3,0,Math.PI*2);
+      ctx.fillStyle='#c2185b'; ctx.fill(); ctx.restore();
+    });
+  }
+
+  // Gözler
+  const ey2=cy-r/6, eox=r/3, er=r/6;
+  [-eox,eox].forEach(ex=>{
+    const gx=cx+ex;
+    if(blinkState){
+      ctx.beginPath(); ctx.moveTo(gx-er,ey2); ctx.lineTo(gx+er,ey2);
+      ctx.strokeStyle='#3d1530'; ctx.lineWidth=3; ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(gx,ey2,er,0,Math.PI*2);
+      ctx.fillStyle='white'; ctx.fill();
+      ctx.beginPath(); ctx.arc(gx,ey2,er-2,0,Math.PI*2);
+      ctx.fillStyle='#3d1530'; ctx.fill();
+      ctx.beginPath(); ctx.arc(gx+2,ey2-2,2.5,0,Math.PI*2);
+      ctx.fillStyle='white'; ctx.fill();
+      if(['happy','celebrate'].includes(S.pikoState)){
+        ctx.beginPath(); ctx.arc(gx,ey2,er,0,Math.PI*2);
+        ctx.strokeStyle='#ffd700'; ctx.lineWidth=2; ctx.stroke();
+      }
+    }
+  });
+
+  // Burun
+  const ny=cy+r/8;
+  ctx.beginPath(); ctx.ellipse(cx,ny,5,3.5,0,0,Math.PI*2);
+  ctx.fillStyle='#c2185b'; ctx.fill();
+
+  // Ağız
+  const my=cy+r/4, oh=Math.round(mouthOpen*15), mw=r/3;
+  if(oh>2){
+    ctx.beginPath(); ctx.ellipse(cx,my+oh/2,mw,oh/2+3,0,0,Math.PI*2);
+    ctx.fillStyle='#a0284a'; ctx.fill();
+    ctx.fillStyle='white'; ctx.fillRect(cx-mw+3,my,mw*2-6,oh/2+1);
+  } else {
+    ctx.beginPath(); ctx.arc(cx,my-3,12,0.35*Math.PI,0.65*Math.PI);
+    ctx.strokeStyle='#c2185b'; ctx.lineWidth=2.5; ctx.stroke();
+  }
+
+  // Bıyıklar
+  [-1,1].forEach(sx=>{
+    [-0.07,0,0.07].forEach(a=>{
+      ctx.beginPath(); ctx.moveTo(cx+sx*10,ny+2);
+      ctx.lineTo(cx+sx*(r-4),ny+2+Math.sin(a)*12);
+      ctx.strokeStyle='#c2185b'; ctx.lineWidth=1.5; ctx.stroke();
+    });
+  });
+
+  // Allık
+  [-r/2,r/2].forEach(bx=>{
+    ctx.save(); ctx.globalAlpha=.16;
+    ctx.beginPath(); ctx.ellipse(cx+bx,ey2+r/6+3,13,8,0,0,Math.PI*2);
+    ctx.fillStyle='#ff80ab'; ctx.fill(); ctx.restore();
+  });
+}
+
+function animLoop(){
+  tick+=0.04; blinkTimer-=0.04;
+  if(blinkTimer<=0){blinkState=!blinkState;blinkTimer=blinkState?.12:2.5+Math.random()*2.5;}
+
+  if(['talking','happy','celebrate'].includes(S.pikoState))
+    bounce=Math.sin(tick*7)*7;
+  else bounce*=0.85;
+
+  if(S.pikoState==='talking')mouthOpen=(Math.sin(tick*14)+1)/2;
+  else if(['happy','celebrate'].includes(S.pikoState))mouthOpen=1;
+  else mouthOpen=Math.max(0,mouthOpen-.06);
+
+  earWiggle=Math.max(0,earWiggle-.015);
+
+  if(S.pikoState==='celebrate'&&Math.random()<.35){
+    particles.push({
+      x:canvas.width/2+(-70+Math.random()*140),
+      y:canvas.height/2+(-50+Math.random()*70),
+      vy:-1.4-Math.random()*2,life:1,
+      color:['#ffd700','#ff69b4','#40e0d0','#90ee90'][Math.floor(Math.random()*4)],
+      r:3+Math.random()*5
+    });
+  }
+  particles.forEach(p=>{p.y+=p.vy;p.vy+=.05;p.life-=.025;});
+  particles=particles.filter(p=>p.life>0);
+
+  draw();
+  requestAnimationFrame(animLoop);
+}
+animLoop();
+
+// ── BAŞLAT ────────────────────────────────────────────────────
+async function startPiko(){
+  document.getElementById('bottom-text').textContent='Piko uyanıyor...';
+  speechSynthesis.getVoices();
+  const reply=await askClaude('Merhaba Piko! Ben Fidel.');
+  processCmd(reply); setBubble(reply);
+  setPiko('happy'); setTimeout(()=>speak(reply),200);
+  document.getElementById('bottom-text').textContent='Konuşmak için butona bas!';
+}
+
+speechSynthesis.addEventListener('voiceschanged',()=>speechSynthesis.getVoices());
+</script>
+</body>
+</html>
